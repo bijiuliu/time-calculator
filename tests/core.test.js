@@ -114,6 +114,37 @@ test("page and offline cache load all modules in order", () => {
   }
 });
 
+test("first paint uses the saved theme before styles load", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const head = html.slice(0, html.indexOf("</head>"));
+  const bootstrap = head.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(bootstrap);
+  assert.ok(head.indexOf("<script>") < head.indexOf('href="./css/style.css"'));
+
+  function firstTheme(initial, systemDark = false) {
+    const classes = new Set();
+    const meta = {content: "#f8fafc"};
+    const document = {
+      documentElement: {
+        classList: {toggle(name, enabled) {enabled ? classes.add(name) : classes.delete(name);}},
+        style: {}
+      },
+      querySelector: () => meta
+    };
+    vm.runInNewContext(bootstrap, {
+      document,
+      localStorage: memoryStorage(initial),
+      window: {matchMedia: () => ({matches: systemDark})}
+    });
+    return {light: classes.has("theme-light"), colorScheme: document.documentElement.style.colorScheme, meta: meta.content};
+  }
+
+  assert.deepEqual(firstTheme({}), {light: true, colorScheme: "light", meta: "#f8fafc"});
+  assert.deepEqual(firstTheme({timeCalculatorV2State: JSON.stringify({settings: {appearance: "dark"}})}), {light: false, colorScheme: "dark", meta: "#0c0e0f"});
+  assert.equal(firstTheme({timeCalculatorV2State: JSON.stringify({settings: {appearance: "system"}})}, true).light, false);
+  assert.equal(firstTheme({calculatorSettingsV1: JSON.stringify({appearance: "crystal"})}).light, false);
+});
+
 test("browser entry initializes from the five scripts", () => {
   const nodes = new Map();
   function node(selector) {

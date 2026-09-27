@@ -1,6 +1,6 @@
 const CACHE_PREFIX = "time-calculator-";
 const SCOPE_URL = new URL(self.registration.scope);
-const CACHE_NAME = `${CACHE_PREFIX}${SCOPE_URL.pathname}-v2.0.68-structured-code`;
+const CACHE_NAME = `${CACHE_PREFIX}${SCOPE_URL.pathname}-v2.0.69-theme-first-paint`;
 const CORE_ASSETS = [
   "./",
   "./index.html",

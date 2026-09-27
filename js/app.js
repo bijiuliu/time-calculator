@@ -45,6 +45,7 @@
     document.body.classList.add("theme-switching");
     const systemDark=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;
     const light=state.settings.appearance==="light"||(state.settings.appearance==="system"&&!systemDark);
+    document.documentElement.classList.toggle("theme-light",light);
     document.body.classList.toggle("theme-light",light);
     document.body.classList.toggle("density-compact",!!state.settings.compact);
     document.documentElement.style.colorScheme=light?"light":"dark";
