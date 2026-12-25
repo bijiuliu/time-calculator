@@ -76,13 +76,47 @@ const {chromium} = require("playwright");
     assert.deepEqual(await firstFace.boundingBox(),origin);
   }
   const dragTo=dx=>page.mouse.move(origin.x+200+dx,origin.y+30);
+  // Replay the same short gesture at different speeds, independent of test host FPS.
+  const peaks=[];
+  for(const elapsed of [72,36,18,9]){
+    await dragTo(0);
+    await firstFace.evaluate((face,elapsed)=>{
+      const row=face.closest(".record");
+      for(const [type,time] of [["pointerdown",0],["pointermove",elapsed],["pointerup",elapsed+1]]){
+        row.addEventListener(type,event=>Object.defineProperty(event,"timeStamp",{value:time}),{capture:true,once:true});
+      }
+    },elapsed);
+    await page.mouse.down();
+    await dragTo(-120);
+    await page.mouse.up();
+    const flick=await firstFace.evaluate(face=>{
+      const track=face.parentElement;
+      const anim=track.getAnimations().find(a=>a.transitionProperty==="transform");
+      anim.pause();
+      const duration=anim.effect.getTiming().duration;
+      const positions=Array.from({length:101},(_,i)=>{
+        const ms=duration*i/100;
+        anim.currentTime=ms;
+        return track.parentElement.getBoundingClientRect().left-track.getBoundingClientRect().left;
+      });
+      anim.finish();
+      return {positions,duration};
+    });
+    assert.ok(flick.positions[0]<55);
+    for(let i=1;i<flick.positions.length;i++){
+      assert.ok(Math.abs(flick.positions[i]-flick.positions[i-1])<=.85*flick.duration/100+.02);
+    }
+    assert.equal(flick.positions.at(-1),84);
+    peaks.push(Math.max(...flick.positions));
+    await page.mouse.click(195,650);
+    await firstFace.evaluate(face=>Promise.all(face.parentElement.getAnimations().map(a=>a.finished)));
+  }
+  assert.ok(peaks[0]<86&&peaks[1]>peaks[0]&&peaks[2]>peaks[1]&&peaks[2]>118&&Math.abs(peaks[2]-peaks[3])<1,JSON.stringify(peaks));
   await dragTo(0);
   await page.mouse.down();
+  await page.waitForTimeout(230);
   for(const dx of [24,-8,-16,-17,-40,-160,-17,-16,-10,-1,0,18]){
     await dragTo(dx);
-    if(dx===-17||dx===-40){
-      await page.waitForFunction(({x,dx})=>Math.abs(document.querySelector(".record-face").getBoundingClientRect().x-x-dx-16)<.01,{x:origin.x,dx});
-    }
     const edge=await firstFace.evaluate(face=>{
       const right=face.closest(".record").getBoundingClientRect().right;
       return [face.getBoundingClientRect().right-right,face.nextElementSibling.getBoundingClientRect().left-right];
@@ -91,6 +125,7 @@ const {chromium} = require("playwright");
     if(dx>=-16)assert.equal(edge[1],0,"no delete strip while holding at rest");
     if(dx===-17)assert.equal(edge[0],-1);
     if(dx===-40)assert.equal(edge[0],-24);
+    if(dx===-160)assert.equal(edge[0],-144,"fast drag follows the finger immediately");
   }
   await page.mouse.up();
   async function swipeFirst(){
@@ -100,6 +135,24 @@ const {chromium} = require("playwright");
     await page.mouse.move(box.x + 60, box.y + 32, {steps: 6});
     await page.mouse.up();
     await page.waitForSelector(".record.open");
+  }
+  // Use coordinates: locator.click() would wait for the button to stop moving.
+  for(const clicks of [1,3]){
+    await dragTo(0);
+    await page.mouse.down();
+    await dragTo(-128);
+    await page.mouse.up();
+    const button=page.locator(".record.open .record-delete");
+    await page.waitForFunction(()=>document.querySelector(".record.open .record-delete").getBoundingClientRect().left
+      <document.querySelector(".record.open").getBoundingClientRect().right-45);
+    await button.evaluate(el=>el.addEventListener("pointerdown",()=>{
+      window.pressedWhileMoving=el.parentElement.getAnimations().some(a=>a.playState==="running");
+    },{once:true}));
+    await page.mouse.click(origin.x+origin.width-42,origin.y+30,{clickCount:clicks});
+    assert.ok(await page.evaluate(()=>window.pressedWhileMoving));
+    assert.equal(await page.locator(".record.deleting").count(),1);
+    await waitCount(2);
+    await undoFirst();
   }
   // Releasing at different distances should follow the same normalized return path.
   for(const distance of [145,180,245]){
@@ -117,6 +170,12 @@ const {chromium} = require("playwright");
       }
       const initial=remaining(0);
       const progress=[50,100,200,300,500,750].map(ms=>1-remaining(ms)/initial);
+      let previous=initial;
+      for(let ms=10;ms<=750;ms+=10){
+        const current=remaining(ms);
+        if(Math.abs(current-previous)>8.51)throw Error("release speed exceeded 850 px/s");
+        previous=current;
+      }
       anim.finish();
       return progress;
     });
@@ -206,6 +265,7 @@ const {chromium} = require("playwright");
   await settleRow();
   await dragTo(18);
   await page.mouse.down();
+  await page.waitForTimeout(230);
   await firstFace.evaluate(face=>{
     face.closest(".record").addEventListener("pointermove",()=>{
       window.firstRevealStep=face.closest(".record").getBoundingClientRect().x-face.getBoundingClientRect().x;
@@ -213,8 +273,7 @@ const {chromium} = require("playwright");
   });
   await dragTo(-122);
   const step=await page.evaluate(()=>window.firstRevealStep);
-  assert.ok(step>=84&&step<=84+32*.85+.01,"fast flick is capped even after holding still");
-  await page.waitForFunction(x=>document.querySelector(".record-face").getBoundingClientRect().x<x-180,origin.x);
+  assert.equal(step,84+140-8,"an open row tracks a sudden movement without lag");
   await page.mouse.up();
   await dragTo(-130);
   await page.mouse.down();
@@ -223,7 +282,6 @@ const {chromium} = require("playwright");
   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   assert.ok(Math.abs((await firstFace.boundingBox()).x-caught)<1);
   await dragTo(-95);
-  await page.waitForFunction(x=>Math.abs(document.querySelector(".record-face").getBoundingClientRect().x-x)<1,caught+32);
   assert.ok(Math.abs((await firstFace.boundingBox()).x-caught-32)<1);
   await dragTo(115);
   await page.mouse.up();

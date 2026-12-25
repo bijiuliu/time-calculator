@@ -1,4 +1,4 @@
-const APP_VERSION = "3.1.11";
+const APP_VERSION = "3.1.12";
 const CACHE_PREFIX = "time-calculator-";
 const SCOPE_URL = new URL(self.registration.scope);
 const CACHE_NAME = `${CACHE_PREFIX}${SCOPE_URL.pathname}-v${APP_VERSION}`;

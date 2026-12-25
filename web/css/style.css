@@ -122,7 +122,7 @@ h2+.record:has(+h2),h2+.record:last-child{border-radius:16px}
 h2+.deleting+.record{border-top-left-radius:16px;border-top-right-radius:16px;transition:border-radius .18s .17s}
 .record:has(+.deleting:last-child,+.deleting+h2){border-bottom-left-radius:16px;border-bottom-right-radius:16px;transition:border-radius .18s .17s}
 .record{--slide-time:.36s;--slide-ease:cubic-bezier(.22,1,.36,1)}
-.record.open{--slide-time:.30s;--slide-ease:cubic-bezier(.2,.85,.32,1)}
+.record.open{--slide-time:.30s;--slide-ease:var(--flick-curve,cubic-bezier(.2,.85,.32,1))}
 /* Normalized travel from three releases in the 60 fps reference, over 45 frames. */
 .record.open.rebound .record-track{
   transition-timing-function:cubic-bezier(.16,.26,.15,1);

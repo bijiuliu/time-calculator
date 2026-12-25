@@ -39,7 +39,8 @@ const {chromium}=require("playwright");
     const drag=fraction=>page.mouse.move(row.x+row.width*(.96-fraction),row.y+30,{steps:4});
     await drag(0);
     await page.mouse.down();
-    for(const [fraction,expected] of [[.65,0],[.8,1],[.9,1],[.68,2],[.5,2],[.85,3],[0,4]]){
+    const threshold=.75+16/row.width;
+    for(const [fraction,expected] of [[threshold-.01,0],[threshold+.01,1],[.9,1],[.68,2],[.5,2],[.85,3],[0,4]]){
       await drag(fraction);
       assert.equal(await taps(),before+expected,"one tap per threshold crossing");
     }

@@ -112,31 +112,28 @@
 
     function bindSwipe(row){
       const track=row.querySelector(".record-track"),button=row.querySelector(".record-delete");
-      const width=84,deleteRatio=.70,maxRevealSpeed=.85; // CSS px/ms
+      const width=84,deleteRatio=.75,maxReleaseSpeed=.85; // CSS px/ms
+      const flickWindow=120,blendTime=100,flickSpeed=.46;
       let start=null,offset=0,dragged=false;
       const translate=x=>"translate3d("+(-x)+"px,0,0)";
 
-      // A critically damped spring follows the finger without overshooting.
-      // Integrate elapsed time, independent of the display refresh rate.
-      function reveal(){
+      // A flick and a sustained drag have the same first few pointer events.
+      // Bound the early travel, then smoothly remove the limit while held.
+      function follow(){
         const now=performance.now();
-        const dt=Math.min(32,now-start.frameTime);
-        start.frameTime=now;
+        const dt=Math.min(32,now-start.lastFrame);
+        const elapsed=now-start.down;
         const gap=start.target-offset;
-        const rate=1/28,decay=Math.exp(-rate*dt);
-        const impulse=start.motion-rate*gap;
-        const step=gap+(impulse*dt-gap)*decay;
-        const limit=gap>0?maxRevealSpeed:1.1;
-        start.motion=Math.sign(gap)*Math.min(limit,Math.abs((start.motion-rate*impulse*dt)*decay));
-        if(start.reduced||Math.abs(gap)<.25||(start.target===0&&offset<=1)){
-          offset=start.target;
-          start.motion=0;
-        }else{
-          offset+=Math.sign(gap)*Math.min(Math.abs(gap),Math.abs(step),limit*dt);
-        }
+        const step=Math.sign(gap)*Math.min(Math.abs(gap),dt*flickSpeed);
+        const blend=t=>t*t*(3-2*t);
+        const t=Math.max(0,Math.min(1,(elapsed-flickWindow)/blendTime));
+        const weight=start.direct||t===1?1:(blend(t)-start.blend)/(1-start.blend);
+        offset=weight===1?start.target:offset+step+(gap-step)*weight;
+        start.lastFrame=now;
+        start.blend=blend(t);
         row.classList.toggle("revealing",offset>0);
         track.style.transform=translate(offset);
-        start.frame=offset!==start.target?requestAnimationFrame(reveal):0;
+        start.frame=offset===start.target?0:requestAnimationFrame(follow);
       }
 
       // Freeze the compositor's current position, including a closing transition.
@@ -146,13 +143,46 @@
         track.style.transition="none";
         track.style.transform=translate(offset);
       }
-      function settle(open){
+      // Faster short swipes coast past the button before returning to its edge.
+      // Fit the visible travel only. The gesture's delete decision is already final.
+      function flickCurve(delta,speed){
+        const strength=Math.min(1,Math.max(0,(speed-.45)/2.55));
+        const over=width*.43*strength*strength;
+        const peak=1+over/delta;
+        const limit=flickSpeed+(maxReleaseSpeed-flickSpeed)*strength;
+        const rise=Math.max(115,Math.ceil((delta+over)*1.35/limit));
+        const tail=over<.5?0:480;
+        const duration=rise+tail;
+        const points=["0"];
+        function add(time,value){
+          points.push(value.toFixed(5)+" "+(100*time/duration).toFixed(3)+"%");
+        }
+        for(const [t,y] of [[.25,.33],[.5,.66],[.7,.87],[.85,.97],[1,1]]){
+          add(t*rise,y*(tail?peak:1));
+        }
+        if(tail){
+          for(const [t,remaining] of [[50,.79],[100,.55],[150,.36],[200,.22],[300,.075],[400,.018],[480,0]]){
+            add(rise+t,1+remaining*(peak-1));
+          }
+        }
+        return {duration,curve:"linear("+points.join(",")+")"};
+      }
+      function settle(open,flick=false,speed=0){
         const delta=(open?width:0)-offset;
         const rebound=open&&delta<0;
-        const duration=rebound?750:open?420:500;
+        const baseDuration=rebound?750:open?420:500;
+        // Peak slopes of the sampled rebound and the standard snap easing.
+        const peakSlope=rebound?3.5:3.7;
+        const coast=flick&&open&&delta>0&&speed>0&&CSS.supports("transition-timing-function","linear(0,1)")
+          ?flickCurve(delta,speed):null;
+        const duration=coast?.duration??Math.max(baseDuration,Math.ceil(Math.abs(delta)*peakSlope/maxReleaseSpeed));
+        // Commit the last drag position even if move and up share a frame.
+        void track.offsetWidth;
         row.style.setProperty("--slide-time",duration+"ms");
         track.style.transition="";
-        track.style.transitionTimingFunction=rebound?"":"cubic-bezier(.2,.74,.3,1)";
+        if(coast)row.style.setProperty("--flick-curve",coast.curve);
+        else row.style.removeProperty("--flick-curve");
+        track.style.transitionTimingFunction=rebound||coast?"":flick?"cubic-bezier(.33,.65,.55,1)":"cubic-bezier(.2,.74,.3,1)";
         row.classList.toggle("rebound",rebound);
         row.classList.toggle("open",open);
         row.classList.remove("revealing");
@@ -163,10 +193,11 @@
         const moving=track.getAnimations().some(a=>a.playState==="running");
         event.target.setPointerCapture?.(event.pointerId);
         grab();
+        const now=performance.now();
         start={x:event.clientX,y:event.clientY,id:event.pointerId,size:row.clientWidth,
-          origin:offset,target:offset,frameTime:performance.now(),frame:0,motion:0,
-          reduced:matchMedia("(prefers-reduced-motion: reduce)").matches,
-          moving,open:row.classList.contains("open"),armed:false,
+          down:now,lastFrame:now,frame:0,blend:0,target:offset,
+          direct:moving||matchMedia("(prefers-reduced-motion: reduce)").matches,
+          origin:offset,moving,onButton:button.contains(event.target),open:row.classList.contains("open"),armed:false,
           time:event.timeStamp,lastX:event.clientX,velocity:0};
         dragged=false;
       });
@@ -174,7 +205,7 @@
         if(!start||event.pointerId!==start.id)return;
         const dx=event.clientX-start.x,dy=event.clientY-start.y;
         if(!dragged){
-          const deadZone=start.moving?3:start.open?8:16;
+          const deadZone=start.onButton?8:start.moving?3:start.open?8:16;
           if(Math.abs(dy)>deadZone&&Math.abs(dy)>=Math.abs(dx)){
             dragged=true;
             end(event);
@@ -199,8 +230,10 @@
         const extra=Math.max(0,distance-threshold);
         const target=Math.min(distance,threshold)+extra/(1+extra/(start.size-threshold));
         const change=target-start.target;
-        const reversing=change*(start.target-offset)<0;
         start.target=target;
+        cancelAnimationFrame(start.frame);
+        // A reversal must not continue chasing the previous position.
+        if(change*(target-offset)>=0)follow();
         // A small return margin prevents repeated buzzes from finger jitter.
         const armed=distance>=threshold-(start.armed?6:0);
         if(armed!==start.armed){
@@ -208,13 +241,6 @@
           button.setAttribute("aria-label",armed?"松手删除":"删除");
           haptic();
         }
-        cancelAnimationFrame(start.frame);
-        // Stop chasing the previous left swipe as soon as the finger reverses.
-        if(reversing){
-          start.motion=0;
-          if((target-offset)*change<0)return;
-        }
-        reveal();
       });
       function end(event){
         if(!start||event.pointerId!==start.id)return;
@@ -228,14 +254,15 @@
         }
         button.setAttribute("aria-label","删除");
         if(!released){
-          dragged=dragged||(gesture.moving&&button.contains(event.target));
+          // A tap on the moving button still owns its click. Only suppress real drags.
+          if(event.type==="pointerup"&&gesture.onButton)return;
           settle(gesture.open);
           return;
         }
         const speed=event.timeStamp-gesture.time>70?0:gesture.velocity;
         // Momentum helps expose or close the button, never commits deletion.
         const projected=gesture.target+Math.max(-20,Math.min(20,speed*45));
-        settle(projected>width/2);
+        settle(projected>width/2,performance.now()-gesture.down<=flickWindow,speed);
       }
       row.addEventListener("pointerup",end);
       row.addEventListener("pointercancel",end);
