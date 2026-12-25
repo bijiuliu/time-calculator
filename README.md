@@ -1,49 +1,48 @@
-# 时间计算器 2.0
+# 时间计算器 3.1.6
 
-这是可直接运行的完整网页应用，支持手机浏览器和 PWA 安装。
+[打开网页版](https://bijiuliu.github.io/time-calculator/)
 
-## 打开方式
+支持时间差、时间推算、日期差和日期推算。点击结果切换显示方式，长按保存切换自动保存。记录和偏好保存在当前设备。
 
-直接双击 `index.html` 可以使用主要计算功能。若需要安装到桌面、离线缓存或测试 PWA，请使用任意本地静态服务器打开项目目录。
+## 网页发布
 
-例如：
+网页版和 Android 共用 `web/` 下的界面和计算代码。可以直接打开 `web/index.html` 预览，PWA 离线功能需要 HTTPS 或 localhost。
 
-```bash
-npx serve .
+将网页改动推送到 `main` 后，GitHub Actions 运行核心测试，通过后仅将 `web/` 部署至 GitHub Pages。Android 在本地构建和签名。
+
+## 日常维护
+
+- 调整界面用 web/css/style.css，计算和交互用 web/js。
+- 安卓原生功能在 android/app/src/main/java。打包时 Gradle 自动从 web 收集页面、样式和脚本，移除标有 web-only 的行，并插入 android/app/offline-policy.html。不要编辑 build 下的生成文件。
+- 发布新版本时改 web/sw.js 顶部的 APP_VERSION，再递增 android/app/build.gradle 的 versionCode。包名和签名保持不变。
+- 网页和安卓各自存储数据。换本地文件路径预览时，浏览器可能显示独立记录。
+
+## 本机验证
+
+确保 Node.js 可加载 Playwright 且本机已安装 Edge。在本目录打开 PowerShell 7，依次运行以下命令。正式构建只生成本地 APK，不安装、不上传。
+
+```powershell
+$env:BROWSER_CHANNEL="msedge"
+./scripts/test.ps1
+./scripts/build_release.ps1
+./scripts/test.ps1 -Apk
 ```
 
-## 完整功能
+第一步测网页，第二步生成并验签 apk 目录中的安装包，第三步解包核对共享源码并测试实际打包资源。日志在 reports 下。浏览器测试用 Node.js、Playwright 和 Edge，原生接口使用模拟测试。
 
-- 时间差计算与自动跨天
-- 时间往前、往后推算
-- 日期差计算与日期顺序自动处理
-- 日期往前、往后推算
-- 系统选择器与数字分项输入
-- 连续累计
-- 时间差结果单位切换
-- 时间、日期统一历史记录
-- 按今天、昨天和日期分组
-- 记录筛选、复制、删除、清空和重新带入
-- 默认计算器、默认模式、记录数量、外观、紧凑布局和震动反馈设置
-- 深色、浅色和跟随系统外观
-- 旧版记录与常用设置首次启动迁移
-- PWA 安装和离线缓存
+## 本机构建目录
 
-## 数据说明
+在统一工程旁保留同级目录 `time-calculator-local`。两个目录可以一起移动。工程默认按相对路径查找工具，不需要任何历史版本目录。
 
-所有设置和记录保存在浏览器 `localStorage` 中，不会上传到服务器。
+| 目录 | 用途 |
+| --- | --- |
+| tools | JDK 17、Gradle 8.7、Android SDK 35 和 ADB |
+| private | 正式签名文件与凭据，仅本地使用 |
+| gradle-home | Gradle 用户目录，离线依赖位于 caches/modules-2 |
+| project-cache、android-home | 本机项目缓存和 Android 工具状态 |
 
-## 代码结构
+使用 PowerShell 7、Node.js 和 Python 3。执行 `./scripts/build_release.ps1 -Rebuild` 可强制离线重跑构建任务并跳过构建结果缓存。保留 gradle-home 中的依赖包。构建会核对证书指纹，通过后才将安装包复制到 apk 目录。
 
-- `js/logic.js`：不依赖页面的时间、日期计算和结果格式化。
-- `js/storage.js`：设置与历史记录的保存、读取和旧版数据迁移。
-- `js/history.js`：历史记录的显示、删除、撤销和动画。
-- `js/calculator.js`：计算表单、输入校验和结果展示。
-- `js/app.js`：页面、设置、事件绑定和模块连接的入口。
-- `sw.js`：PWA 离线缓存；新增页面资源时需同步加入 `CORE_ASSETS`。
+如需单独移动构建目录，可在本机 local.paths.json 中设置 home 字段为新路径。相对路径以统一工程为基准。未配置时默认使用 ../time-calculator-local。
 
-页面按以上顺序加载五个普通脚本，因此直接打开 `index.html` 仍可使用。修改核心逻辑后运行 `node --test tests/core.test.js`，再在浏览器中检查计算、历史记录和设置。
-
-## 版本
-
-2.0.0
+只将 time-calculator-unified 的源码纳入版本管理。不要上传 time-calculator-local。请单独安全备份 private 中的签名文件和凭据，并保持访问权限受限。

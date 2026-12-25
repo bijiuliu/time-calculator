@@ -1,0 +1,112 @@
+plugins {
+    id "com.android.application"
+}
+
+def releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+def releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+def releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+def releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+def hasReleaseSigning = [
+        releaseKeystorePath,
+        releaseKeystorePassword,
+        releaseKeyAlias,
+        releaseKeyPassword
+].every { it != null && !it.isBlank() }
+
+def sharedWeb = rootProject.file("../web")
+def appVersion = (new File(sharedWeb, "sw.js").getText("UTF-8") =~ /APP_VERSION = "([0-9.]+)"/)[0][1]
+def policy = file("offline-policy.html")
+def generatedAssets = layout.buildDirectory.dir("generated/calculatorAssets")
+
+// Keep the browser-only metadata and service worker out of the offline package.
+def prepareCalculator = tasks.register("prepareCalculator", Sync) {
+    inputs.file(policy)
+    into(generatedAssets)
+    from(sharedWeb) {
+        into("www")
+        include "index.html", "css/**/*.css", "js/**/*.js"
+        filteringCharset = "UTF-8"
+        filesMatching(["index.html", "js/app.js"]) {
+            filter { String line ->
+                if (line.endsWith("<!-- web-only -->") || line.endsWith("// web-only")) return null
+                return line.trim() == "<!-- android-policy -->" ? policy.getText("UTF-8").trim() : line
+            }
+        }
+    }
+}
+
+android {
+    sourceSets.main.assets.srcDir(generatedAssets)
+    namespace "com.bijiuliu.shijianapk"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.bijiuliu.shijianapk"
+        minSdk 23
+        targetSdk 35
+        versionCode 8
+        versionName appVersion
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile file(releaseKeystorePath)
+                storePassword releaseKeystorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+                storeType "PKCS12"
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            debuggable false
+            minifyEnabled false
+            shrinkResources false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.getByName("release")
+            }
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds true
+    }
+}
+
+tasks.register("verifyReleaseSigning") {
+    doLast {
+        if (!hasReleaseSigning) {
+            throw new GradleException("Release signing is not configured. Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD.")
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == "assembleRelease" || task.name == "bundleRelease") {
+        task.dependsOn("verifyReleaseSigning")
+    }
+}
+
+preBuild.dependsOn(prepareCalculator)

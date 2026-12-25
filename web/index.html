@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <script>
+    (() => {
+      let appearance = "dark";
+      try {
+        const saved = JSON.parse(localStorage.getItem("timeCalculator31Settings") || "null");
+        if (saved && typeof saved === "object") {
+          appearance = saved.settings?.appearance ?? "dark";
+        }
+      } catch (error) { console.warn("初始主题读取失败",error); }
+      const systemDark = window.AndroidTheme?.isDark() ?? window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const light = appearance === "light" || (appearance === "system" && !systemDark);
+      document.documentElement.classList.toggle("theme-light", light);
+      document.documentElement.style.colorScheme = light ? "light" : "dark";
+      document.querySelector('meta[name="theme-color"]').content = light ? "#ffffff" : "#000000";
+    })();
+  </script>
+
+  <!-- android-policy -->
+  <meta name="description" content="时间差、日期差与时间日期推算工具">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png"> <!-- web-only -->
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg"> <!-- web-only -->
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png"> <!-- web-only -->
+  <link rel="manifest" href="./manifest.webmanifest"> <!-- web-only -->
+  <link rel="stylesheet" href="./css/style.css">
+  <title>时间计算器</title>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <button type="button" class="icon-button" id="backButton" aria-label="返回计算器" title="返回计算器" hidden>
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path stroke-width="2.5" d="M14 3.6 7.1 10.5Q6.6 11 7.1 11.5L14 18.4"/>
+        </svg>
+      </button>
+      <h1 id="pageTitle">时间计算器</h1>
+      <div class="header-actions" id="homeActions">
+        <button type="button" class="icon-button" id="themeToggle">
+          <svg class="system" viewBox="0 0 22 22" aria-hidden="true">
+            <circle cx="11" cy="11" r="9" fill="#fff" stroke="none"/>
+            <path d="M4.636 17.364A9 9 0 0 1 17.364 4.636Z" fill="#000" stroke="none"/>
+            <circle cx="11" cy="11" r="9" stroke-width="1.6"/>
+          </svg>
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="5.15" fill="currentColor" stroke="none"/>
+            <path d="M12 2v2.2M12 19.8V22M2 12h2.2M19.8 12H22M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M19.07 4.93l-1.56 1.56M6.49 17.51l-1.56 1.56"/>
+          </svg>
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" stroke="none" d="M10.1 2.1C10.8 2 11.1 2.5 10.8 3.2A8 8 0 0 0 20.8 13.2C21.5 12.9 22 13.2 21.9 13.9A10.1 10.1 0 1 1 10.1 2.1Z"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-button" id="openHistory" aria-label="记录">
+          <svg viewBox="0 0 22 22" shape-rendering="geometricPrecision" aria-hidden="true">
+            <g stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 4h15M2.5 10h4M2.5 16h3"/>
+              <circle cx="14.5" cy="13.5" r="5.75"/>
+              <path stroke-width="1.6" d="M14.5 10.4v3.1l2.1 1.35"/>
+            </g>
+          </svg>
+        </button>
+      </div>
+      <button type="button" class="icon-button" id="clearAllHistory" aria-label="清空全部记录" title="清空全部记录" hidden>
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <g stroke-width="1.75">
+            <path d="M3.5 5.5h15M8 5.5v-1.3A1.7 1.7 0 0 1 9.7 2.5h2.6A1.7 1.7 0 0 1 14 4.2v1.3"/>
+            <path d="m5 5.5.8 12a2.1 2.1 0 0 0 2.1 2h6.2a2.1 2.1 0 0 0 2.1-2l.8-12M9 9.5l.25 6M13 9.5l-.25 6"/>
+          </g>
+        </svg>
+      </button>
+    </header>
+
+    <main class="page calculator" id="calculatorPage">
+      <div class="segmented" data-modes>
+        <button type="button" data-view="time:diff" aria-pressed="true">时间差</button>
+        <button type="button" data-view="time:shift" aria-pressed="false">推时间</button>
+        <button type="button" data-view="date:diff" aria-pressed="false">日期差</button>
+        <button type="button" data-view="date:shift" aria-pressed="false">推日期</button>
+      </div>
+      <section class="result" aria-live="polite">
+        <p id="resultCaption"></p>
+        <button type="button" class="result-value placeholder" id="resultValue" disabled>--</button>
+      </section>
+      <div class="ruler" id="ruler" aria-hidden="true">
+        <div class="ruler-track"><i id="rulerMain"></i><i id="rulerWrap"></i></div>
+        <div class="ruler-scale"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+      </div>
+      <div class="accessory" hidden>
+        <div class="segmented two" id="directionSwitch">
+          <button type="button" data-direction="back">往前推</button>
+          <button type="button" data-direction="forward">往后推</button>
+        </div>
+        <button type="button" class="key" id="chainButton" hidden>接着算</button>
+      </div>
+      <div class="fields" id="fields"></div>
+      <div class="keypad" id="keypad">
+        <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" class="fn" data-key="delete" aria-label="删除"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5H20Q22 5.5 22 7.5V16.5Q22 18.5 20 18.5H9Q8 18.5 7.3 17.8L2.2 12.7Q1.5 12 2.2 11.3L7.3 6.2Q8 5.5 9 5.5Z"/><path d="M11.5 9.5L16.5 14.5M16.5 9.5L11.5 14.5"/></svg></button>
+        <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" class="fn" id="clearButton">清空</button>
+        <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><button type="button" class="fn" id="saveButton">保存</button>
+        <button type="button" class="fn" data-key="now" id="nowKey">现在</button><button type="button" data-key="0">0</button><button type="button" data-key="00">00</button><button type="button" class="primary" id="copyButton">复制</button>
+      </div>
+    </main>
+
+    <main class="page" id="historyPage" hidden>
+      <div id="historyContainer"></div>
+    </main>
+
+  </div>
+  <div class="toast" id="toast" role="status"><span id="toastMessage"></span><button type="button" id="toastUndo" hidden>撤销</button></div>
+  <dialog class="sheet" id="confirmDialog" aria-labelledby="confirmMessage" aria-describedby="confirmDetail">
+    <p id="confirmMessage"></p>
+    <p id="confirmDetail">清空后无法恢复</p>
+    <button type="button" id="confirmCancel" autofocus>取消</button>
+    <button type="button" class="danger" id="confirmOk">清空</button>
+  </dialog>
+  <script src="./js/logic.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/history.js"></script>
+  <script src="./js/calculator.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

@@ -2,8 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
 
-const iconsDir = path.resolve(__dirname, '..', 'assets', 'icons');
-const indexPath = path.resolve(__dirname, '..', 'index.html');
+const iconsDir = path.resolve(__dirname, '..', 'web', 'assets', 'icons');
 const master = fs.readFileSync(path.join(iconsDir, 'logo-master.svg'), 'utf8');
 if (/<image\b|data:image|base64,/i.test(master)) {
   throw new Error('The logo master must contain only vector artwork.');
@@ -52,18 +51,6 @@ async function main() {
   await png('apple-touch-icon.png', 180, install, true);
   await png('icon-maskable-192.png', 192, maskable, true);
   await png('icon-maskable-512.png', 512, maskable, true);
-  const inlineBrand = iconSvg
-    .replace(/^<svg\b[^>]*>/, '<svg xmlns="http://www.w3.org/2000/svg" class="brand-logo" viewBox="130 130 994 994" focusable="false" aria-hidden="true">')
-    .replace(/\bid="([^"]+)"/g, (_, id) => `id="brand-${id}"`)
-    .replace(/url\(#([^)]+)\)/g, (_, id) => `url(#brand-${id})`);
-  const start = '<!-- brand-icon:start -->';
-  const end = '<!-- brand-icon:end -->';
-  const html = fs.readFileSync(indexPath, 'utf8');
-  const startAt = html.indexOf(start);
-  const endAt = html.indexOf(end, startAt + start.length);
-  if (startAt < 0 || endAt < 0) throw new Error('Brand icon markers are missing from index.html');
-  const updated = `${html.slice(0, startAt + start.length)}\n          ${inlineBrand}\n          ${html.slice(endAt)}`;
-  if (updated !== html) fs.writeFileSync(indexPath, updated);
   console.log('Built all web and PWA icons from logo-master.svg');
 }
 
