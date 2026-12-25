@@ -123,6 +123,13 @@ h2+.deleting+.record{border-top-left-radius:16px;border-top-right-radius:16px;tr
 .record:has(+.deleting:last-child,+.deleting+h2){border-bottom-left-radius:16px;border-bottom-right-radius:16px;transition:border-radius .18s .17s}
 .record{--slide-time:.36s;--slide-ease:cubic-bezier(.22,1,.36,1)}
 .record.open{--slide-time:.30s;--slide-ease:cubic-bezier(.2,.85,.32,1)}
+/* Normalized travel from three releases in the 60 fps reference, over 45 frames. */
+.record.open.rebound .record-track{
+  transition-timing-function:cubic-bezier(.16,.26,.15,1);
+  transition-timing-function:linear(0,.024 2.22%,.075 4.44%,.143 6.67%,.218 8.89%,.372 13.33%,
+    .512 17.78%,.628 22.22%,.722 26.67%,.795 31.11%,.849 35.56%,.891 40%,.935 46.67%,
+    .96 53.33%,.977 60%,.986 66.67%,.994 77.78%,.998 88.89%,1);
+}
 .record-track{position:relative;transition:transform var(--slide-time) var(--slide-ease)}
 .record-face{position:relative;display:flex;align-items:center;background:var(--surface);touch-action:pan-y}
 .record+.record .record-face::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line)}

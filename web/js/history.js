@@ -94,6 +94,22 @@
         {opacity:1,transform:"none"}],{...timing,delay:60,duration:300,fill:"backwards"});
     }
 
+    function closeOnTap(){
+      const row=$("#historyContainer .record.open");
+      if(!row)return;
+      const track=row.querySelector(".record-track");
+      // Freeze a running transition so CSS reversal cannot shorten the tap animation.
+      const current=getComputedStyle(track).transform;
+      track.style.transition="none";
+      track.style.transform=current;
+      void track.offsetWidth;
+      row.style.setProperty("--slide-time","500ms");
+      track.style.transition="";
+      track.style.transitionTimingFunction="cubic-bezier(.216,.14,.198,.974)";
+      row.classList.remove("open");
+      track.style.transform="";
+    }
+
     function bindSwipe(row){
       const track=row.querySelector(".record-track"),button=row.querySelector(".record-delete");
       const width=84,deleteRatio=.70,maxRevealSpeed=.85; // CSS px/ms
@@ -133,11 +149,11 @@
       function settle(open){
         const delta=(open?width:0)-offset;
         const rebound=open&&delta<0;
-        const duration=rebound?580:open?420:500;
+        const duration=rebound?750:open?420:500;
         row.style.setProperty("--slide-time",duration+"ms");
-        const easing=rebound?"cubic-bezier(.24,.78,.32,1.06)":"cubic-bezier(.2,.74,.3,1)";
         track.style.transition="";
-        track.style.transitionTimingFunction=easing;
+        track.style.transitionTimingFunction=rebound?"":"cubic-bezier(.2,.74,.3,1)";
+        row.classList.toggle("rebound",rebound);
         row.classList.toggle("open",open);
         row.classList.remove("revealing");
         track.style.transform="";
@@ -284,7 +300,7 @@
       });
     }
 
-    return {addHistory,renderHistory,copyTextFor};
+    return {addHistory,renderHistory,copyTextFor,closeOnTap};
   }
 
   globalThis.TimeCalculatorHistory={createHistory};

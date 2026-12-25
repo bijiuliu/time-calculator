@@ -109,7 +109,7 @@
   function bindEvents(){
     document.addEventListener("click",event=>{
       if(page!=="history"||event.target.closest(".record-delete"))return;
-      $("#historyContainer .record.open")?.classList.remove("open");
+      history.closeOnTap();
     });
     $$("button[data-view]").forEach(button=>button.addEventListener("click",()=>{
       [state.calculator,state.mode]=button.dataset.view.split(":");calculator.renderCalculator();haptic();

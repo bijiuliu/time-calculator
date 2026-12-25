@@ -101,6 +101,54 @@ const {chromium} = require("playwright");
     await page.mouse.up();
     await page.waitForSelector(".record.open");
   }
+  // Releasing at different distances should follow the same normalized return path.
+  for(const distance of [145,180,245]){
+    await dragTo(95);
+    await page.mouse.down();
+    await dragTo(95-distance);
+    await page.waitForFunction(x=>document.querySelector(".record-face").getBoundingClientRect().x<x+1,origin.x-distance+16);
+    await page.mouse.up();
+    const samples=await firstFace.evaluate(face=>{
+      const anim=face.parentElement.getAnimations().find(a=>a.transitionProperty==="transform");
+      anim.pause();
+      function remaining(ms){
+        anim.currentTime=ms;
+        return face.closest(".record").getBoundingClientRect().left-face.getBoundingClientRect().left-84;
+      }
+      const initial=remaining(0);
+      const progress=[50,100,200,300,500,750].map(ms=>1-remaining(ms)/initial);
+      anim.finish();
+      return progress;
+    });
+    [.143,.372,.722,.891,.986,1].forEach((value,i)=>assert.ok(Math.abs(samples[i]-value)<.015,JSON.stringify(samples)));
+    await page.mouse.click(195,650);
+    await firstFace.evaluate(face=>Promise.all(face.parentElement.getAnimations().map(a=>a.finished)));
+  }
+  // Sample tap dismissal during opening, after settling and during a long rebound.
+  for(const distance of [78,140,220]){
+    await dragTo(80);
+    await page.mouse.down();
+    await dragTo(80-distance);
+    if(distance===220)await page.waitForFunction(x=>document.querySelector(".record-face").getBoundingClientRect().x<x-160,origin.x);
+    await page.mouse.up();
+    const track=page.locator(".record-track").first();
+    if(distance===140)await track.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    await page.mouse.click(195,650);
+    const sample=await track.evaluate(el=>{
+      const anim=el.getAnimations().find(a=>a.transitionProperty==="transform");
+      anim.pause();
+      const position=ms=>{
+        anim.currentTime=ms;
+        return el.parentElement.getBoundingClientRect().left-el.getBoundingClientRect().left;
+      };
+      const start=position(0);
+      const result=[anim.effect.getTiming().duration,1-position(130)/start,1-position(280)/start];
+      anim.finish();
+      return result;
+    });
+    assert.equal(sample[0],500);
+    assert.ok(Math.abs(sample[1]-.50)<.04&&Math.abs(sample[2]-.875)<.04,JSON.stringify(sample));
+  }
   for(const dismiss of [
     ()=>page.mouse.click(195,650),
     ()=>page.locator(".record-main").first().click(),
