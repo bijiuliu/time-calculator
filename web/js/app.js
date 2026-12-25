@@ -196,7 +196,7 @@
     }
   });
   history=globalThis.TimeCalculatorHistory.createHistory({
-    state,$,$$,pad,escapeHtml,toast,changeHistory,limit:HISTORY_LIMIT,
+    state,$,$$,pad,escapeHtml,toast,haptic,changeHistory,limit:HISTORY_LIMIT,
     formatDuration:logic.formatDuration,formatShiftDuration:logic.formatShiftDuration
   });
   const {renderHistory}=history;

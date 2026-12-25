@@ -33,6 +33,18 @@ const {chromium}=require("playwright");
     assert.match(await page.evaluate(()=>window.copied),/8小时45分/);
     await page.waitForFunction(()=>JSON.parse(localStorage.timeCalculator31History).length===1);
     await page.tap("#openHistory");
+    const row=await page.locator(".record").boundingBox();
+    const taps=()=>page.evaluate(()=>window.taps);
+    const before=await taps();
+    const drag=fraction=>page.mouse.move(row.x+row.width*(.96-fraction),row.y+30,{steps:4});
+    await drag(0);
+    await page.mouse.down();
+    for(const [fraction,expected] of [[.65,0],[.8,1],[.9,1],[.68,2],[.5,2],[.85,3],[0,4]]){
+      await drag(fraction);
+      assert.equal(await taps(),before+expected,"one tap per threshold crossing");
+    }
+    await page.mouse.up();
+    assert.equal(await taps(),before+4);
     await page.tap("#clearAllHistory");
     assert.equal(await back(),true);
     await page.waitForSelector("dialog",{state:"hidden"});

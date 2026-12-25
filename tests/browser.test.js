@@ -63,11 +63,26 @@ const {chromium} = require("playwright");
   assert.equal(await page.locator(".record").count(), 3);
   const firstFace=page.locator(".record-face").first();
   const origin=await firstFace.boundingBox();
+  async function undoFirst(){
+    const neighbor=await firstFace.elementHandle();
+    await page.click("#toastUndo");
+    await waitCount(3);
+    await page.waitForSelector(".record:nth-of-type(3)");
+    assert.ok(await neighbor.evaluate(el=>el.isConnected),"undo preserves neighboring cards");
+    await firstFace.evaluate(async face=>{
+      const row=face.closest(".record");
+      await Promise.all(row.getAnimations({subtree:true}).map(a=>a.finished));
+    });
+    assert.deepEqual(await firstFace.boundingBox(),origin);
+  }
   const dragTo=dx=>page.mouse.move(origin.x+200+dx,origin.y+30);
   await dragTo(0);
   await page.mouse.down();
   for(const dx of [24,-8,-16,-17,-40,-160,-17,-16,-10,-1,0,18]){
     await dragTo(dx);
+    if(dx===-17||dx===-40){
+      await page.waitForFunction(({x,dx})=>Math.abs(document.querySelector(".record-face").getBoundingClientRect().x-x-dx-16)<.01,{x:origin.x,dx});
+    }
     const edge=await firstFace.evaluate(face=>{
       const right=face.closest(".record").getBoundingClientRect().right;
       return [face.getBoundingClientRect().right-right,face.nextElementSibling.getBoundingClientRect().left-right];
@@ -98,12 +113,138 @@ const {chromium} = require("playwright");
     await page.locator(".record-track").first().evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
     assert.equal((await firstFace.boundingBox()).x,origin.x);
   }
+  await dragTo(110);
+  await page.mouse.down();
+  await dragTo(-180);
+  assert.equal(await page.locator(".record-delete").first().getAttribute("aria-label"),"松手删除");
+  await dragTo(90);
+  await page.mouse.up();
+  await firstFace.evaluate(el=>Promise.all(el.parentElement.getAnimations().map(a=>a.finished)));
+  assert.equal(await count(),3,"pulling back before release cancels deletion");
+  assert.equal(await page.locator(".record.open").count(),0);
+  for(const alreadyOpen of [false,true]){
+    if(alreadyOpen){
+      await swipeFirst();
+      await firstFace.evaluate(el=>Promise.all(el.parentElement.getAnimations().map(a=>a.finished)));
+    }
+    const startX=origin.x+(alreadyOpen?245:310);
+    const move=x=>page.mouse.move(x,origin.y+30);
+    await move(startX);
+    await page.mouse.down();
+    const button=page.locator(".record-delete").first();
+    await move(startX-(alreadyOpen?140:230));
+    assert.equal(await button.getAttribute("aria-label"),"删除","a moderate swipe should only reveal the button");
+    const appearance=()=>button.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      const label=Array.from(el.children).find(span=>span.textContent===el.getAttribute("aria-label"));
+      const rect=label.getBoundingClientRect();
+      return [getComputedStyle(el).backgroundColor,rect.x-box.x,rect.y-box.y,rect.width,rect.height];
+    });
+    const normal=await appearance();
+    await move(origin.x+20);
+    assert.equal(await button.getAttribute("aria-label"),"松手删除");
+    assert.deepEqual(await appearance(),normal,"threshold keeps the same background and label position");
+    await move(startX-42);
+    assert.equal(await button.getAttribute("aria-label"),"删除");
+    assert.equal(await count(),3);
+    await move(origin.x+20);
+    await page.mouse.up();
+    await waitCount(2);
+    await undoFirst();
+  }
+  await swipeFirst();
+  const settleRow=()=>firstFace.evaluate(el=>Promise.all(el.parentElement.getAnimations().map(a=>a.finished)));
+  // Catch a rebound, hold it still, then reverse without jumping to a snap point.
+  await settleRow();
+  await dragTo(18);
+  await page.mouse.down();
+  await firstFace.evaluate(face=>{
+    face.closest(".record").addEventListener("pointermove",()=>{
+      window.firstRevealStep=face.closest(".record").getBoundingClientRect().x-face.getBoundingClientRect().x;
+    },{once:true});
+  });
+  await dragTo(-122);
+  const step=await page.evaluate(()=>window.firstRevealStep);
+  assert.ok(step>=84&&step<=84+32*.85+.01,"fast flick is capped even after holding still");
+  await page.waitForFunction(x=>document.querySelector(".record-face").getBoundingClientRect().x<x-180,origin.x);
+  await page.mouse.up();
+  await dragTo(-130);
+  await page.mouse.down();
+  const caught=(await firstFace.boundingBox()).x;
+  assert.ok(caught<origin.x-86);
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  assert.ok(Math.abs((await firstFace.boundingBox()).x-caught)<1);
+  await dragTo(-95);
+  await page.waitForFunction(x=>Math.abs(document.querySelector(".record-face").getBoundingClientRect().x-x)<1,caught+32);
+  assert.ok(Math.abs((await firstFace.boundingBox()).x-caught-32)<1);
+  await dragTo(115);
+  await page.mouse.up();
+  await settleRow();
+  assert.equal(await count(),3);
+  await swipeFirst();
+  const dragButton=async dx=>{
+    await settleRow();
+    const box=await page.locator(".record.open .record-delete").boundingBox();
+    await page.mouse.move(box.x+12,box.y+30);
+    await page.mouse.down();
+    await page.mouse.move(box.x+12+dx,box.y+30,{steps:8});
+    await page.mouse.up();
+  };
+  await dragButton(-100);
+  await settleRow();
+  assert.equal(await count(),3,"dragging the delete button must not click it");
+  await dragButton(70);
+  await settleRow();
+  assert.equal(await page.locator(".record.open").count(),0);
+  assert.equal(await count(),3);
+  await swipeFirst();
+  await settleRow();
+  const touch=await page.context().newCDPSession(page);
+  const red=await page.locator(".record.open .record-delete").boundingBox();
+  assert.equal(red.width,84,"only the visible action should receive focus");
+  const scrollOffset=await page.locator(".record.open .record-delete").evaluate(button=>{
+    button.focus();
+    button.scrollIntoView({inline:"center",block:"nearest"});
+    button.blur();
+    return button.closest(".record").scrollLeft;
+  });
+  assert.equal(scrollOffset,0,"focusing delete must not scroll the card horizontally");
+  const touchAt=(type,dx)=>touch.send("Input.dispatchTouchEvent",{
+    type,touchPoints:type==="touchEnd"?[]:[{x:red.x+42+dx,y:red.y+30}]
+  });
+  await touchAt("touchStart",0);
+  for(const dx of [-30,-70,-120,-170,-230])await touchAt("touchMove",dx);
+  await page.waitForSelector('.record.open .record-delete[aria-label="松手删除"]');
+  await touch.send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
+  await settleRow();
+  assert.equal(await count(),3,"system cancellation must not delete an armed record");
+  assert.equal(await page.locator(".record.open .record-delete").getAttribute("aria-label"),"删除");
+  await touchAt("touchStart",0);
+  for(const dx of [-30,-70,-120,-170,-230])await touchAt("touchMove",dx);
+  await touchAt("touchEnd");
+  await touch.detach();
+  const second=await page.locator(".record-face").nth(1).boundingBox();
+  await page.mouse.move(second.x+210,second.y+30);
+  await page.mouse.down();
+  await page.mouse.move(second.x+110,second.y+30);
+  await waitCount(2);
+  await page.mouse.move(second.x+80,second.y+30);
+  await page.mouse.up();
+  assert.equal(await page.locator(".record.open").count(),1,"next drag survives the preceding deletion");
+  await undoFirst();
   await swipeFirst();
   await page.locator(".record.open .record-delete").click();
+  const fading=await page.locator(".record.deleting").evaluate(row=>{
+    const animations=row.getAnimations({subtree:true});
+    const fold=animations.find(a=>a.effect.target===row);
+    const fade=animations.find(a=>a.effect.target.matches(".record-delete")&&
+      a.effect.getKeyframes().some(frame=>frame.opacity!==undefined));
+    return fade?.effect.getComputedTiming().endTime<=fold?.effect.getTiming().delay;
+  });
+  assert.ok(fading,"red background must disappear before the row folds");
   await waitCount(2);
   assert.equal(await count(), 2);
-  await page.click("#toastUndo");
-  await waitCount(3);
+  await undoFirst();
   assert.equal(await count(), 3);
   await page.locator(".record-main").last().click();
   assert.ok(await page.isVisible("#historyPage"));
