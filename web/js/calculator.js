@@ -9,15 +9,17 @@
     "date:shift":[["基准日期","date"],["天数","number",5]]
   };
   const LENGTH={time:4,date:8};
+  const AUTO_SAVE_DELAY=2000,CONTINUE_INPUT_MS=5000;
 
   function createCalculator({state,$,$$,pad,saveState,toast,haptic,addHistory,logic}){
     const {solve,appendDigit}=logic;
     const drafts={};
+    let fieldViews=[];
     let active=0,fresh=true,current=null,alternate=false;
     $("#resultValue").addEventListener("click",()=>{
       if(current?.mode!=="diff")return;
       alternate=!alternate;
-      update();
+      renderResult(current,"",alternate,state.calculator);
     });
 
     const key=()=>`${state.calculator}:${state.mode}`;
@@ -38,111 +40,87 @@
     }
     function renderForm(){
       const list=fields();
-      if(active>=list.length)active=0;
       $("#fields").dataset.view=key();
       $("#fields").innerHTML=list.map(([label],index)=>`<button type="button" class="field" data-field="${index}"><small>${label}</small><output></output></button>`).join("");
-      $$("[data-field]").forEach(node=>node.addEventListener("click",()=>{active=Number(node.dataset.field);fresh=true;update();haptic();}));
+      fieldViews=$$("[data-field]").map((node,index)=>{
+        node.addEventListener("click",()=>{active=index;fresh=true;updateFields();haptic();});
+        return {node,output:node.querySelector("output")};
+      });
       $("#nowKey").textContent=state.calculator==="time"?"现在":"今天";
+    }
+
+    function selectSegment(group,attribute,value){
+      const buttons=Array.from(group.children);
+      const index=buttons.findIndex(button=>button.dataset[attribute]===value);
+      if(index<0||group.dataset.index===String(index))return;
+      buttons.forEach((button,i)=>{
+        const pressed=String(i===index);
+        if(button.getAttribute("aria-pressed")!==pressed)button.setAttribute("aria-pressed",pressed);
+      });
+      group.dataset.index=index;
     }
 
     function renderCalculator(){
       finishEntry();
       showSaveMode();
       alternate=false;
-      $$("[data-view]").forEach(node=>{if(node.tagName==="BUTTON")node.setAttribute("aria-pressed",String(node.dataset.view===key()));});
+      const view=key();
+      selectSegment($("[data-modes]"),"view",view);
+      renderDirection();
       $(".accessory").hidden=state.mode!=="shift";
-      $(".result").classList.toggle("time-shift",key()==="time:shift");
-      $(".segmented[data-modes]").dataset.index=Object.keys(VIEWS).indexOf(key());
+      $(".result").classList.toggle("time-shift",view==="time:shift");
       active=0;fresh=true;
       renderForm();
       update();
       saveState();
     }
 
-    function update(){
+    function renderDirection(){
+      selectSegment($("#directionSwitch"),"direction",state.direction);
+    }
+
+    function updateFields(){
       const list=fields(),text=values();
-      list.forEach(([,type],index)=>{
-        const node=$(`[data-field="${index}"]`);
-        if(node){
-          node.classList.toggle("active",index===active);
-          const output=node.querySelector("output");
-          if(type==="number"){
-            const span=document.createElement("span");
-            span.className=text[index]?"":"ghost";
-            span.textContent=text[index]||"0";
-            output.textContent="";
-            output.append(span);
-            if(index===active){
-              const caret=document.createElement("i");
-              caret.className="caret";
-              output.append(caret);
-            }
-          }else output.innerHTML=shown(type,text[index].replace(/\D/g,""),index===active);
+      fieldViews.forEach((view,index)=>{
+        const editing=index===active,value=text[index];
+        if(view.value===value&&view.editing===editing)return;
+        view.value=value;
+        view.editing=editing;
+        const {node,output}=view,type=list[index][1];
+        node.classList.toggle("active",editing);
+        if(type!=="number"){
+          output.innerHTML=shown(type,value.replace(/\D/g,""),editing);
+          return;
+        }
+        const span=document.createElement("span");
+        span.className=value?"":"ghost";
+        span.textContent=value||"0";
+        output.textContent="";
+        output.append(span);
+        if(editing){
+          const caret=document.createElement("i");
+          caret.className="caret";
+          output.append(caret);
         }
       });
       const nowKey=$("#nowKey");
-      nowKey.disabled=list[active][1]==="number";
-      $$("[data-direction]").forEach(node=>node.setAttribute("aria-pressed",String(node.dataset.direction===state.direction)));
-      $("#directionSwitch").dataset.index=state.direction==="back"?0:1;
-      const solved=solve(state.calculator,state.mode,text,state.direction);
+      const disabled=list[active][1]==="number";
+      if(nowKey.disabled!==disabled)nowKey.disabled=disabled;
+    }
+
+    function update(){
+      updateFields();
+      const solved=solve(state.calculator,state.mode,values(),state.direction);
       current=solved.ok?solved.record:null;
-      renderResult(solved);
+      if(!current)alternate=false;
+      renderResult(current,solved.message,alternate,state.calculator);
     }
 
-    function renderResult(solved){
-      let caption="",big="--",hint="";
-      const r=current;
-      if(!r)alternate=false;
-      if(!r)caption=solved.message;
-      else if(r.kind==="time"&&r.mode==="diff"){
-        caption=r.crossedDay?"跨天":"";
-        big=alternate ? `${r.totalMinutes}<small>分钟</small>`
-          : `${Math.floor(r.totalMinutes/60)}<small>小时</small>${pad(r.totalMinutes%60)}<small>分</small>`;
-        hint=alternate?"切换为小时和分钟":"切换为总分钟数";
-      }else if(r.kind==="time"){
-        caption=logic.dayLabel(r.dayOffset);
-        big=r.result;
-      }else if(r.mode==="diff"){
-        big=alternate ? `${Math.floor(r.totalDays/7)}<small>周</small>${r.totalDays%7}<small>天</small>`
-          : `${r.totalDays}<small>天</small>`;
-        hint=alternate?"切换为总天数":"切换为周和天";
-      }else{
-        const [year,month,day]=r.result.split("-").map(Number);
-        caption=`星期${"日一二三四五六"[new Date(Date.UTC(year,month-1,day)).getUTCDay()]}`;
-        big=r.resultText;
-      }
-      $("#resultCaption").textContent=caption;
-      const output=$("#resultValue");
-      output.classList.toggle("placeholder",!r);
-      if(output.innerHTML!==big){output.innerHTML=big;output.animate?.([{opacity:.35,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:matchMedia("(prefers-reduced-motion:reduce)").matches?0:180,easing:"ease-out"});}
-      output.classList.toggle("long",r?.kind==="date"&&r.mode==="shift");
-      output.disabled=!hint;
-      output.title=hint;
-      output.classList.toggle("weeks",alternate&&r?.kind==="date");
-      output.classList.toggle("wide-days",!alternate&&r?.totalDays>=1000000);
-      $("#copyButton").disabled=!current;
-      $("#saveButton").classList.toggle("idle",!current);
-      $("#chainButton").hidden=!(current&&current.mode==="shift");
-      renderRuler();
-    }
-
-    function renderRuler(){
-      $("#ruler").classList.toggle("off",state.calculator!=="time");
-      let from=0,length=0;
-      if(current&&current.kind==="time"){
-        const minutes=text=>Number(text.slice(0,2))*60+Number(text.slice(3));
-        if(current.mode==="diff"){from=minutes(current.start);length=current.totalMinutes;}
-        else{from=minutes(current.direction==="back"?current.result:current.base);length=Math.min(current.amountMinutes,1440);}
-      }
-      const percent=value=>`${value/14.4}%`;
-      $("#rulerMain").style.left=percent(from);
-      $("#rulerMain").style.width=percent(Math.min(length,1440-from));
-      $("#rulerWrap").style.width=percent(Math.max(0,from+length-1440));
-    }
+    const renderResult=globalThis.TimeCalculatorResult.createResultView({$,pad,logic});
 
     function press(input){
       const [,type,max]=fields()[active];
-      const continuing=type==="number"&&!fresh&&input!=="delete";
+      const continuing=type==="number"&&!fresh;
       const text=values(),limit=LENGTH[type]||max;
       if(input==="delete"){text[active]=text[active].slice(0,-1);fresh=false;}
       else if(input==="now"){
@@ -167,8 +145,27 @@
       updateEntry(continuing);
     }
 
-    let entry=null;
-    function finishEntry(){entry=null;}
+    let entry=null,saveTimer=null;
+    function cancelEntry(){
+      clearTimeout(saveTimer);
+      saveTimer=null;
+      entry=null;
+    }
+    function finishEntry(){
+      if(saveTimer!==null)saveLive();
+      cancelEntry();
+    }
+    function scheduleSave(continuing=false){
+      clearTimeout(saveTimer);
+      const now=performance.now();
+      if(!continuing||!entry||now-entry.last>CONTINUE_INPUT_MS)entry={};
+      entry.last=now;
+      saveTimer=setTimeout(saveLive,AUTO_SAVE_DELAY);
+    }
+    document.addEventListener("visibilitychange",()=>{
+      if(document.hidden)finishEntry();
+    });
+    window.addEventListener("pagehide",finishEntry);
     function showSaveMode(){
       const auto=state.settings.autoSave===true;
       const button=$("#saveButton");
@@ -178,6 +175,8 @@
       button.setAttribute("aria-label","保存，"+button.title);
     }
     function saveLive(){
+      clearTimeout(saveTimer);
+      saveTimer=null;
       if(!current||state.settings.autoSave!==true)return;
       addHistory(current,entry).then(ok=>{if(!ok)toast("实时保存失败，请检查浏览器存储");});
     }
@@ -188,26 +187,23 @@
         state.settings.autoSave=!auto;
         return;
       }
-      finishEntry();
+      cancelEntry();
       showSaveMode();
       haptic();
-      toast(auto?"模式二 · 实时保存":"模式一 · 手动保存");
-      if(auto)saveLive();
+      toast(auto?"实时保存":"手动保存");
+      if(auto&&current)scheduleSave();
     }
     function updateEntry(continuing=false){
       const previous=current;
       update();
-      if(!current||state.settings.autoSave!==true){finishEntry();return;}
+      if(!current||state.settings.autoSave!==true){cancelEntry();return;}
       if(JSON.stringify(previous)===JSON.stringify(current))return;
-      const now=performance.now();
-      if(!continuing||!entry||now-entry.last>1200)entry={};
-      entry.last=now;
-      saveLive();
+      scheduleSave(continuing);
     }
-    function setDirection(direction){state.direction=direction;saveState();haptic();updateEntry();}
+    function setDirection(direction){state.direction=direction;renderDirection();saveState();haptic();updateEntry();}
     function clearField(){values()[active]="";fresh=true;haptic();updateEntry();}
     // Records the visible result once; repeating save or copy does not duplicate it.
-    function record(){finishEntry();return current?addHistory(current):Promise.resolve(false);}
+    function record(){cancelEntry();return current?addHistory(current):Promise.resolve(false);}
     async function save(){
       if(!current)return;
       haptic();
@@ -223,7 +219,7 @@
     }
 
     function clearPage(){
-      finishEntry();
+      cancelEntry();
       values().fill("");
       active=0;
       fresh=true;

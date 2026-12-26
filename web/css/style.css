@@ -56,6 +56,7 @@ header>.icon-button::before{content:"";width:36px;height:36px;border-radius:50%;
 .segmented.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* Keep text and the selection background in sync when switching themes. */
 .segmented button{position:relative;z-index:1;appearance:none;-webkit-appearance:none;min-height:calc(var(--control) - 4px);padding:0 min(14px,3.5vw);border-radius:999px;color:var(--muted);font-size:var(--label);white-space:nowrap;transition:font-weight .18s ease}
+.segmented[data-modes] button{transform:translateZ(0)}
 .segmented button[aria-pressed=false]{font-weight:500}
 .segmented button[aria-pressed=true]{color:var(--text);font-weight:600}
 /* sliding thumb */

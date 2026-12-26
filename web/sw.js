@@ -1,4 +1,4 @@
-const APP_VERSION = "3.1.13";
+const APP_VERSION = "3.1.16";
 const CACHE_PREFIX = "time-calculator-";
 const SCOPE_URL = new URL(self.registration.scope);
 const CACHE_NAME = `${CACHE_PREFIX}${SCOPE_URL.pathname}-v${APP_VERSION}`;
@@ -8,7 +8,9 @@ const CORE_ASSETS = [
   "./css/style.css",
   "./js/logic.js",
   "./js/storage.js",
+  "./js/swipe.js",
   "./js/history.js",
+  "./js/result.js",
   "./js/calculator.js",
   "./js/app.js",
   "./manifest.webmanifest",

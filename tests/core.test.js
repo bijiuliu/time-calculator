@@ -9,6 +9,7 @@ const vm = require("node:vm");
 const web = process.env.APK_WEB_ROOT || path.join(__dirname,"../web");
 require(path.join(web,"js/logic.js"));
 require(path.join(web,"js/storage.js"));
+require(path.join(web,"js/swipe.js"));
 require(path.join(web,"js/history.js"));
 
 const logic = globalThis.TimeCalculatorLogic;
@@ -130,7 +131,7 @@ test("Shared assets load all modules in order", () => {
     assert.match(html,/manifest.webmanifest/);
   }
   const scripts = [...html.matchAll(/<script src="\.\/([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(scripts, ["js/logic.js", "js/storage.js", "js/history.js", "js/calculator.js", "js/app.js"]);
+  assert.deepEqual(scripts, ["js/logic.js", "js/storage.js", "js/swipe.js", "js/history.js", "js/result.js", "js/calculator.js", "js/app.js"]);
   for (const script of scripts) {
     if (!process.env.APK_WEB_ROOT) assert.ok(fs.readFileSync(path.join(root,"sw.js"),"utf8").includes("./"+script));
     assert.ok(fs.existsSync(path.join(root, script)), `${script} exists`);

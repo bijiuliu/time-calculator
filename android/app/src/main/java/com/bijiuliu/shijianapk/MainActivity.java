@@ -81,13 +81,13 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new CopyBridge(), "AndroidCopy");
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new LocalOnlyWebViewClient());
+
         // WebView padding does not resize its HTML viewport. Inset the parent instead.
         FrameLayout frame = new FrameLayout(this);
         frame.addView(webView);
         configureWindowInsets(frame);
         setContentView(frame);
         frame.requestApplyInsets();
-
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(APP_URL);
         }
@@ -95,10 +95,8 @@ public final class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void configureWindowInsets(FrameLayout view) {
-        boolean systemDark = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean systemDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         applySystemBarTheme(!systemDark);
-
         // Android 15 enforces edge-to-edge for targetSdk 35. Keep controls clear
         // of status/navigation bars while retaining compatibility with Android 6+.
         if (Build.VERSION.SDK_INT >= 35) {
