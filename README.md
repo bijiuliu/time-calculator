@@ -1,4 +1,4 @@
-# 时间计算器 3.1.12
+# 时间计算器 3.1.13
 
 [打开网页版](https://bijiuliu.github.io/time-calculator/)
 

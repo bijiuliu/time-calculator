@@ -180,7 +180,7 @@
   if(window.AndroidTheme)window.androidBack=()=>{
     if($("#confirmDialog").open){closeConfirm(false);return true;}
     const open=$("#historyContainer .record.open");
-    if(page==="history"&&open){open.classList.remove("open");return true;}
+    if(page==="history"&&open){history.closeOnTap();return true;}
     if(page==="history"){setPage("calculator");return true;}
     return false;
   };
