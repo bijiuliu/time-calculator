@@ -77,13 +77,14 @@
 
   // Asks before anything that would permanently drop records.
   let pendingAction=null;
-  function confirmAction(message,action){
+  function confirmAction(message,action,pointerOpened=false){
     if(typeof $("#confirmDialog").showModal!=="function"){
       if(window.confirm(message))action();
       return;
     }
     pendingAction=action;
     $("#confirmMessage").textContent=message;
+    $("#confirmDialog").classList.toggle("pointer-opened",pointerOpened);
     $("#confirmDialog").showModal();
   }
   async function closeConfirm(accepted){
@@ -159,15 +160,16 @@
       state.settings.appearance=nextTheme[state.settings.appearance];
       saveState();applyAppearance();
     });
-    $("#clearAllHistory").addEventListener("click",()=>{
+    $("#clearAllHistory").addEventListener("click",event=>{
       if(!state.history.length)return toast("暂无记录");
       confirmAction("清空全部记录？",async ()=>{
         if(!await changeHistory(rows=>{rows.length=0;}))toast("清空失败");
         renderHistory();
-      });
+      },event.detail>0);
     });
     $("#toastUndo").addEventListener("click",()=>{const undo=undoAction;if(!undo)return;undoAction=null;$("#toast").classList.remove("show");undo();});
     document.addEventListener("keydown",event=>{
+      $("#confirmDialog").classList.remove("pointer-opened");
       if($("#confirmDialog").open)return;
       if(event.key==="Escape")return setPage("calculator");
       if(page!=="calculator"||event.ctrlKey||event.metaKey||event.altKey)return;

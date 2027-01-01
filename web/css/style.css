@@ -199,6 +199,7 @@ h2+.deleting+.record{border-top-left-radius:16px;border-top-right-radius:16px;tr
 @keyframes bubble-fade{from{opacity:0}}
 .sheet p{grid-column:1/-1;margin:0}
 /* Balance the trailing half-em of whitespace in the full-width question mark. */
+#confirmDialog.pointer-opened #confirmCancel:focus{outline:none}
 #confirmMessage{font-size:17px;font-weight:600;line-height:24px;padding-inline-start:.5em}
 #confirmDetail{margin:4px 0 16px;color:var(--sub);font-size:13px;line-height:18px}
 .sheet button{min-height:44px;border-radius:22px;background:var(--neutral);font-size:16px;font-weight:550;outline-offset:-3px;transition:transform .15s,filter .15s}
